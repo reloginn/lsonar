@@ -1,27 +1,70 @@
-use crate::{Parser, Result};
+use super::calculate_start_index;
+use crate::{
+    Result,
+    engine::{MatchRanges, find_first_match},
+    lua::Capture,
+};
+use std::borrow::Cow;
 
-mod iter;
-
-pub use iter::GMatchIterator;
-
-/// Corresponds to Lua 5.3 `string.gmatch`
-pub fn gmatch(
-    text: &str,
-    pattern: &str,
-) -> Result<GMatchIterator> {
-    let is_empty_pattern = pattern.is_empty();
-
-    let pattern_ast = if is_empty_pattern {
-        Vec::new()
-    } else {
-        let mut parser = Parser::new(pattern)?;
-        parser.parse()?
-    };
-
+/// Like Lua
+/// [`string.gmatch`](https://www.lua.org/manual/5.3/manual.html#pdf-string.gmatch),
+/// returns an iterator of the captures of `pattern` over the string `s`.
+///
+/// # Errors
+///
+/// If the pattern string could not be parsed, an [`Error`](crate::Error) is returned.
+///
+/// # Feature flags
+///
+/// Captured string positions are 1-indexed if the `1-based` feature is enabled.
+pub fn gmatch<'a>(
+    s: &'a [u8],
+    pattern: &'a [u8],
+    init: Option<isize>,
+) -> Result<GMatchIterator<'a>> {
     Ok(GMatchIterator {
-        bytes: text.as_bytes().to_vec(),
-        pattern_ast,
-        current_pos: 0,
-        is_empty_pattern,
+        bytes: s,
+        pattern,
+        current_pos: calculate_start_index(s.len(), init),
     })
+}
+
+pub struct GMatchIterator<'a> {
+    pub(super) bytes: &'a [u8],
+    pub(super) pattern: &'a [u8],
+    pub(super) current_pos: usize,
+}
+
+impl<'a> Iterator for GMatchIterator<'a> {
+    type Item = Result<Vec<Capture<'a>>>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.current_pos > self.bytes.len() {
+            return None;
+        }
+
+        match find_first_match(self.bytes, self.pattern, self.current_pos) {
+            Ok(result) => result.map(
+                |MatchRanges {
+                     full_match,
+                     captures,
+                 }| {
+                    self.current_pos = full_match.end;
+                    if full_match.is_empty() {
+                        self.current_pos += 1;
+                    }
+
+                    Ok(if captures.is_empty() {
+                        vec![Cow::Borrowed(&self.bytes[full_match])]
+                    } else {
+                        captures
+                            .into_iter()
+                            .map(|range| range.into_bytes(self.bytes))
+                            .collect()
+                    })
+                },
+            ),
+            Err(err) => Some(Err(err)),
+        }
+    }
 }

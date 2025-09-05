@@ -1,38 +1,46 @@
-use super::{
-    super::{Parser, Result, engine::find_first_match},
-    calculate_start_index,
+use super::{Capture, calculate_start_index};
+use crate::{
+    Result,
+    engine::{MatchRanges, find_first_match},
 };
+use std::borrow::Cow;
 
-/// Corresponds to Lua 5.3 `string.match`
-pub fn r#match(text: &str, pattern: &str, init: Option<isize>) -> Result<Option<Vec<String>>> {
-    let text_bytes = text.as_bytes();
-    let byte_len = text_bytes.len();
+/// Like Lua
+/// [`string.match`](https://www.lua.org/manual/5.3/manual.html#pdf-string.match),
+/// looks for the first match of `pattern` in the string `s`.
+///
+/// # Errors
+///
+/// If the pattern string could not be parsed, an [`Error`](crate::Error) is returned.
+///
+/// # Feature flags
+///
+/// The input `init` index is 1-indexed if the `1-based` feature is enabled.
+pub fn r#match<'a>(
+    text: &'a [u8],
+    pattern: &[u8],
+    init: Option<isize>,
+) -> Result<Vec<Capture<'a>>> {
+    let byte_len = text.len();
 
     let start_byte_index = calculate_start_index(byte_len, init);
 
-    let mut parser = Parser::new(pattern)?;
-    let ast = parser.parse()?;
+    Ok(match find_first_match(text, pattern, start_byte_index)? {
+        Some(MatchRanges {
+            full_match,
+            captures,
+        }) => {
+            let has_captures = !captures.is_empty();
 
-    match find_first_match(&ast, text_bytes, start_byte_index)? {
-        Some((match_byte_range, captures_byte_ranges)) => {
-            let captures: Vec<_> = captures_byte_ranges
-                .into_iter()
-                .filter_map(|maybe_range| {
-                    maybe_range
-                        .map(|range| String::from_utf8_lossy(&text_bytes[range]).into_owned())
-                })
-                .collect();
-
-            if !captures.is_empty() {
-                Ok(Some(captures))
+            if has_captures {
+                captures
+                    .into_iter()
+                    .map(|range| range.into_bytes(text))
+                    .collect()
             } else {
-                let full_match = String::from_utf8_lossy(
-                    &text_bytes[match_byte_range.start..match_byte_range.end],
-                )
-                .into_owned();
-                Ok(Some(vec![full_match]))
+                vec![Cow::Borrowed(&text[full_match])]
             }
         }
-        None => Ok(None),
-    }
+        None => vec![],
+    })
 }

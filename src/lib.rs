@@ -1,36 +1,40 @@
-#![allow(clippy::type_complexity)]
-#![allow(clippy::manual_is_ascii_check)]
+//! A Lua-compatible string pattern matcher library.
 
-pub mod ast;
-pub mod charset;
-pub mod engine;
-pub mod lexer;
-pub mod lua;
-pub mod parser;
+#![warn(clippy::pedantic, rust_2018_idioms)]
+#![allow(clippy::too_many_lines)]
 
-pub use self::{
-    ast::{AstNode, Quantifier},
-    charset::CharSet,
-    lexer::{Lexer, Token},
-    lua::{Repl, find, gmatch, gsub, r#match},
-    parser::Parser,
-};
+mod engine;
+mod lua;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+pub use self::lua::{Capture, GSub, Match, Repl, find, gmatch, gsub, r#match};
+
+/// A pattern string parsing error.
+#[derive(Debug, Eq, thiserror::Error, PartialEq)]
 pub enum Error {
-    Lexer(String),
-    Parser(String),
-    Matcher(String), // TODO: Maybe remove Matcher variant if engine returns Option/Result
+    #[error("pattern too complex at {pos}")]
+    TooComplex { pos: usize },
+    #[error("too many captures at {pos}")]
+    TooManyCaptures { pos: usize },
+    #[error("invalid pattern capture at {pos}")]
+    InvalidPatternCapture { pos: usize },
+    #[error("missing '[' after '%f' in pattern at {pos}")]
+    IncompleteFrontier { pos: usize },
+    #[error("malformed pattern (missing arguments to '%b') at {pos}")]
+    MissingBalanceArgs { pos: usize },
+    #[error("invalid capture index %{index} at {pos}")]
+    InvalidCaptureIndex { pos: usize, index: usize },
+    #[error("malformed pattern (ends with '%') at {pos}")]
+    EndsWithPercent { pos: usize },
+    #[error("malformed pattern (missing ']') at {pos}")]
+    EndsWithoutBracket { pos: usize },
+    #[error("unfinished capture at {pos}")]
+    UnfinishedCapture { pos: usize },
+    #[error("invalid use of '%' in replacement string")]
+    InvalidReplacement,
 }
 
-impl std::fmt::Display for Error {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Error::Lexer(s) | Error::Parser(s) | Error::Matcher(s) => write!(f, "{}", s),
-        }
-    }
-}
+/// The standard [`Result`](core::result::Result) type used by lsonar.
+pub type Result<T, E = Error> = core::result::Result<T, E>;
 
-pub type Result<T> = std::result::Result<T, Error>;
-
+/// The maximum number of allowed capture groups in a pattern.
 pub const LUA_MAXCAPTURES: usize = 32;

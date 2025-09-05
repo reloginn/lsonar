@@ -1,24 +1,31 @@
-pub mod find;
-pub mod gmatch;
-pub mod gsub;
-pub mod r#match;
+mod find;
+mod gmatch;
+mod gsub;
+mod r#match;
 
 pub use self::{
-    find::find,
+    find::{Match, find},
     gmatch::gmatch,
-    gsub::{Repl, gsub},
+    gsub::{GSub, Repl, gsub},
     r#match::r#match,
 };
+pub use std::borrow::Cow;
+
+/// The type of a captured string.
+pub type Capture<'a> = Cow<'a, [u8]>;
 
 fn calculate_start_index(text_len: usize, init: Option<isize>) -> usize {
     match init {
         Some(i) if i > 0 => {
             let i = if cfg!(feature = "1-based") { i - 1 } else { i };
-            let i = i as usize;
-            if i >= text_len { text_len } else { i }
+            // Clippy: Precondition `i > 0` guarantees no sign loss
+            #[allow(clippy::cast_sign_loss)]
+            {
+                i as usize
+            }
         }
         Some(i) if i < 0 => {
-            let abs_i = (-i) as usize;
+            let abs_i = i.unsigned_abs();
             if abs_i > text_len {
                 0
             } else {

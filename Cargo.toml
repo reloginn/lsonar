@@ -1,12 +1,15 @@
 [package]
 name = "lsonar"
-version = "0.2.4"
-edition = "2021"
+version = "0.3.0"
+edition = "2024"
 authors = ["reloginn <nikita.malina23@gmail.com>"]
 description = "Lua 5.3 pattern engine, fully compatible with the original Lua 5.3 engine"
 license = "MIT"
+repository = "https://github.com/reloginn/lsonar"
+rust-version = "1.88"
 
 [dependencies]
+thiserror = "2.0.16"
 
 [features]
 default = ["1-based"]
